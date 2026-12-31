@@ -7293,24 +7293,9 @@ int main( int argc , char *argv[] ){
   //:::::::::
 
 
-  // worker thread for segment/turnout updates = input
-  //************************************************************************** 
-  QThread* thread = new QThread;
-  worker* wrkr = new worker(config);
-  wrkr->moveToThread(thread);
-  QObject::connect(thread, &QThread::started, wrkr, &worker::timing); //thread start connection
   QObject::connect(&a, &QApplication::aboutToQuit, []() {
     qDebug() << "__main__: Application is about to quit!";
   });
-  qDebug()<<QObject::connect(&a, &QApplication::aboutToQuit, wrkr, &worker::quit, Qt::DirectConnection); // quit updateBelegt on aboutToQuit
-  QObject::connect(wrkr, &worker::finished, thread, &QThread::quit);
-  QObject::connect(thread, &QThread::finished, wrkr, &worker::deleteLater);
-  QObject::connect(thread, &QThread::finished, thread, &QThread::deleteLater);
-  //QObject::connect(a, &&QApplication::aboutToQuit, thread, &QThread::quit); // quit thread on aboutToQuit
-  QObject::connect(wrkr, &worker::callGUIb, &w, &MainWindow::calledb); // connection worker<->GUI update Block
-  QObject::connect(wrkr, &worker::callGUIw, &w, &MainWindow::calledw); // connection worker<->GUI update Weiche
-  QObject::connect(wrkr, &worker::callGUIbu, &w, &MainWindow::calledbu); // connection worker<->GUI update BU
-  //thread can be finished by calling wrkr.quit() -> updateBelegt() -> emit finished -> above slot
 
   // memory thread for route memory
   //**************************************************************************  
@@ -7539,77 +7524,36 @@ int main( int argc , char *argv[] ){
   cbptr->setGpio(714);
   //->setGpio(715);
   
+  // Worker thread for hardware input, after all GPIO pins have been assigned.
   if( config->getWithHardware() ){
-    //give them to the worker
-    // 0x20
-    wrkr->addBlocks(abptr);
-    wrkr->addBlocks(ahptr);
-    wrkr->addBlocks(bxptr);
-    wrkr->addBlocks(byptr);
-    wrkr->addBlocks(bzptr);
-    wrkr->addBlocks(bpptr);
-    wrkr->addBlocks(bqptr);
-    wrkr->addBlocks(brptr);
-    wrkr->addBlocks(bsptr);
-    wrkr->addBlocks(btptr);
-    wrkr->addBlocks(buptr);
-    wrkr->addBlocks(bvptr);
-    wrkr->addBlocks(bwptr);
-    wrkr->addBlocks(apptr);
-    wrkr->addBlocks(aiptr);
-    wrkr->addBlocks(acptr);
+    const QList<Block*> monitoredBlocks{
+      // 0x20
+      abptr, ahptr, bxptr, byptr, bzptr, bpptr, bqptr, brptr,
+      bsptr, btptr, buptr, bvptr, bwptr, apptr, aiptr, acptr,
+      // 0x21
+      aoptr, ajptr, akptr, amptr, afptr, agptr, adptr, avptr,
+      alptr, auptr, anptr, arptr, aqptr, aaptr, aeptr,
+      // 0x22
+      bjptr, biptr, bhptr, bgptr, bfptr, beptr, bdptr, bcptr,
+      asptr, atptr, awptr, axptr, ayptr, azptr, baptr, bbptr,
+      // 0x23
+      bkptr, blptr, bmptr, bnptr, boptr, captr, cbptr
+    };
 
-    // 0x21
-    wrkr->addBlocks(aoptr);
-    wrkr->addBlocks(ajptr);
-    wrkr->addBlocks(akptr);
-    wrkr->addBlocks(amptr);
-    wrkr->addBlocks(afptr);
-    wrkr->addBlocks(agptr);
-    wrkr->addBlocks(adptr);
-    wrkr->addBlocks(avptr);
-    wrkr->addBlocks(alptr);
-    //wrkr->addBlocks();
-    wrkr->addBlocks(auptr);
-    wrkr->addBlocks(anptr);
-    wrkr->addBlocks(arptr);
-    wrkr->addBlocks(aqptr);
-    wrkr->addBlocks(aaptr);
-    wrkr->addBlocks(aeptr);
-
-    // 0x22
-    wrkr->addBlocks(bjptr);
-    wrkr->addBlocks(biptr);
-    wrkr->addBlocks(bhptr);
-    wrkr->addBlocks(bgptr);
-    wrkr->addBlocks(bfptr);
-    wrkr->addBlocks(beptr);
-    wrkr->addBlocks(bdptr);
-    wrkr->addBlocks(bcptr);
-    wrkr->addBlocks(asptr);
-    wrkr->addBlocks(atptr);
-    wrkr->addBlocks(awptr);
-    wrkr->addBlocks(axptr);
-    wrkr->addBlocks(ayptr);
-    wrkr->addBlocks(azptr);
-    wrkr->addBlocks(baptr);
-    wrkr->addBlocks(bbptr);
-
-    // 0x23
-    wrkr->addBlocks(bkptr);
-    wrkr->addBlocks(blptr);
-    wrkr->addBlocks(bmptr);
-    wrkr->addBlocks(bnptr);
-    wrkr->addBlocks(boptr);
-    wrkr->addBlocks(captr);
-    wrkr->addBlocks(cbptr);
-
-    // BU
-    wrkr->addBUs(bu1ptr);
+    QThread* thread = new QThread;
+    worker* wrkr = new worker(monitoredBlocks, {}, {bu1ptr}, config);
+    wrkr->moveToThread(thread);
+    QObject::connect(thread, &QThread::started, wrkr, &worker::timing); //thread start connection
+    QObject::connect(&a, &QApplication::aboutToQuit, wrkr, &worker::quit, Qt::DirectConnection); // quit updateBelegt on aboutToQuit
+    QObject::connect(wrkr, &worker::finished, thread, &QThread::quit);
+    QObject::connect(thread, &QThread::finished, wrkr, &worker::deleteLater);
+    QObject::connect(thread, &QThread::finished, thread, &QThread::deleteLater);
+    QObject::connect(wrkr, &worker::callGUIb, &w, &MainWindow::calledb); // connection worker<->GUI update Block
+    QObject::connect(wrkr, &worker::callGUIw, &w, &MainWindow::calledw); // connection worker<->GUI update Weiche
+    QObject::connect(wrkr, &worker::callGUIbu, &w, &MainWindow::calledbu); // connection worker<->GUI update BU
+    thread->start();
   }
-  
-  thread->start();
-  
+
   // end of program; release resources and write current turnout states
   //************************************************************************** 
   // all classes with parents are deleted through this chain, addItem, addWidget takes ownership, the rest is left for the programmer:
