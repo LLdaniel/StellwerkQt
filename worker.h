@@ -19,11 +19,8 @@ class worker : public QObject{                        //after https://mayaposch.
   Q_OBJECT
 public:
   worker( QList<Block*> allBlocks, QList<Weiche*> allWeichen, QList<BU*> allBUs, Configuration *config );
-  worker( Configuration *config ){configuration = config; t->callOnTimeout(this, &worker::updateBelegt);}
   ~worker();
   void showBlocks();
-  void addBlocks(Block* bl);
-  void addBUs(BU* bu);
   void showWeichen();
 public slots:
   void timing();               // intermediate step to solve blocked thread: step towards processSpeicher
